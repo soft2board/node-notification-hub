@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notification Hub Dashboard</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; color: #333; padding: 20px; }
+    h1 { font-size: 24px; margin-bottom: 20px; }
+    .status-bar { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+    .status-card { background: white; border-radius: 8px; padding: 16px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); flex: 1; min-width: 120px; }
+    .status-card h3 { font-size: 12px; color: #666; text-transform: uppercase; letter-spacing: 0.5px; }
+    .status-card p { font-size: 28px; font-weight: 600; margin-top: 4px; }
+    .send-form { background: white; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 20px; }
+    .send-form h2 { font-size: 16px; margin-bottom: 12px; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 13px; color: #666; margin-bottom: 4px; }
+    .form-group input, .form-group textarea, .form-group select { width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px; }
+    .form-group textarea { min-height: 80px; resize: vertical; }
+    .btn { background: #36A64F; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; font-size: 14px; }
+    .btn:hover { background: #2d8c42; }
+    .history { background: white; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .history h2 { font-size: 16px; padding: 16px 20px; border-bottom: 1px solid #eee; }
+    .history-item { padding: 12px 20px; border-bottom: 1px solid #f0f0f0; font-size: 13px; }
+    .history-item:last-child { border-bottom: none; }
+    .history-item .time { color: #999; font-size: 12px; }
+    .history-item .title { font-weight: 600; }
+    .history-item .channels { display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+    .channel-badge { padding: 2px 8px; border-radius: 4px; font-size: 11px; }
+    .channel-badge.success { background: #e6f9ee; color: #2d8c42; }
+    .channel-badge.error { background: #fde8e8; color: #c41e3a; }
+  </style>
+</head>
+<body>
+  <h1>Notification Hub</h1>
+  <div class="status-bar" id="status"></div>
+  <div class="send-form">
+    <h2>Send Test Notification</h2>
+    <div class="form-group">
+      <label>Title</label>
+      <input id="title" value="Test Notification">
+    </div>
+    <div class="form-group">
+      <label>Message</label>
+      <textarea id="message">This is a test message from Notification Hub</textarea>
+    </div>
+    <div class="form-group">
+      <label>Level</label>
+      <select id="level">
+        <option value="info">Info</option>
+        <option value="success">Success</option>
+        <option value="warn">Warning</option>
+        <option value="error">Error</option>
+      </select>
+    </div>
+    <button class="btn" onclick="sendNotification()">Send</button>
+  </div>
+  <div class="history">
+    <h2>History</h2>
+    <div id="history"></div>
+  </div>
+
+  <script>
+    async function loadStatus() {
+      const res = await fetch('/api/webhook/status');
+      const data = await res.json();
+      document.getElementById('status').innerHTML = `
+        <div class="status-card"><h3>Active Channels</h3><p>${data.channels.length}</p></div>
+        <div class="status-card"><h3>Channels</h3><p>${data.channels.join(', ') || 'None'}</p></div>
+        <div class="status-card"><h3>History</h3><p>${data.historyCount}</p></div>
+      `;
+    }
+
+    async function loadHistory() {
+      const res = await fetch('/api/webhook/history?limit=10');
+      const data = await res.json();
+      const el = document.getElementById('history');
+      if (!data.length) {
+        el.innerHTML = '<div class="history-item" style="color:#999">No notifications yet</div>';
+        return;
+      }
+      el.innerHTML = data.map(item => {
+        const channels = (item.results || []).map(r =>
+          `<span class="channel-badge ${r.success ? 'success' : 'error'}">${r.channel}</span>`
+        ).join('');
+        return `
+          <div class="history-item">
+            <div class="time">${new Date(item.receivedAt).toLocaleString()}</div>
+            <div class="title">${item.notification.title}</div>
+            <div>${item.notification.message}</div>
+            <div class="channels">${channels}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function sendNotification() {
+      const body = {
+        title: document.getElementById('title').value,
+        message: document.getElementById('message').value,
+        level: document.getElementById('level').value,
+      };
+      const res = await fetch('/api/webhook', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      alert(`Sent: ${data.sent} success, ${data.failed} failed`);
+      loadHistory();
+    }
+
+    loadStatus();
+    loadHistory();
+  </script>
+</body>
+</html>
